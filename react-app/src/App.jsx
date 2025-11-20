@@ -1,35 +1,144 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from '/vite.svg'
-import './App.css'
+//npm i cors react-markdown @radix-ui/themes @radix-ui/react-icons
+import React from 'react';
+import ReactMarkdown from 'react-markdown';
+import { Flex, Box, Text, TextField, IconButton, Spinner, ScrollArea, Strong} from "@radix-ui/themes";
+import { PaperPlaneIcon, FaceIcon } from "@radix-ui/react-icons";
+//import './App.css';
+import groq_key from './api-keys/groq.js';
 
-function App() {
-  const [count, setCount] = useState(0)
+export default class App extends React.Component {
+  state = {
+    isLoading: false,
+    conversation: {
+      model: 'llama-3.1-8b-instant',
+      messages: [],
+    },
+    question: '',
+  };
 
-  return (
-    <>
-      <div>
-        <a href="https://vite.dev" target="_blank">
-          <img src={viteLogo} className="logo" alt="Vite logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <h1>Vite + React</h1>
-      <div className="card">
-        <button onClick={() => setCount((count) => count + 1)}>
-          count is {count}
-        </button>
-        <p>
-          Edit <code>src/App.jsx</code> and save to test HMR
-        </p>
-      </div>
-      <p className="read-the-docs">
-        Click on the Vite and React logos to learn more
-      </p>
-    </>
-  )
+  sendQuestion = async () => {
+    const question = this.state.question;
+    console.log('sendQuestion question', question);
+
+    const requestBodyObj = {
+        messages: [
+        ...this.state.conversation.messages,
+        {
+          role: 'user',
+          content: question
+        }
+      ],
+      model: this.state.conversation.model
+    };
+    this.setState({ isLoading: true });
+
+    this.setState(prev => ({
+      isLoading: true,
+      question: '',
+      conversation: {
+        ...prev.conversation,
+        messages: [...prev.conversation.messages, { role: 'user', content: question }]
+      }
+    }));
+
+    const requestBodyJson = JSON.stringify(requestBodyObj);
+    console.log('requestBodyJson', requestBodyJson);
+    
+    fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer '+ groq_key
+      },
+      body: requestBodyJson
+    })
+    .then(res=>res.json())
+    .then(res=>{
+      console.log(res);
+
+      this.setState(prev => ({
+        isLoading: true,
+        question: '',
+        conversation: {
+          ...prev.conversation,
+          messages: [...prev.conversation.messages, { role: 'system', content: res.choices[0].message.content }]
+        }
+      }));
+
+    })
+    .catch(console.warn)
+    .finally(()=>this.setState({isLoading: false}));
+    
+  }
+
+  handleEnter = e => {
+    if (e.key == 'Enter') this.sendQuestion(null);
+  }
+
+  render() {
+    return (
+      <Flex direction="column" height="100vh" p="3" gap="3" style={{margin: '10px'}}>
+        <header>
+          <Box>
+            <Text size="4" weight="bold">
+              <Strong>AI Chat</Strong>
+            </Text>
+          </Box>
+        </header>
+
+        {/* Conversation area */}
+        <div 
+          style={{
+            flex: 1,                    
+            overflowY: 'auto', // makes content scrollable
+            height: '600px', // if overflows this
+            
+            border: "1px solid #ccc",
+            borderRadius: 8,
+            backgroundColor: "#fafafa",
+
+            color: "#333",
+          }}
+        >
+          <Box p="2" style={{padding: '2px'}}>
+            {this.state.conversation.messages.length === 0 ? (
+              <Text color="gray">No messages yet…</Text>
+            ) : (
+              this.state.conversation.messages.map((msg, i) => {
+                if (true || i>=this.state.conversation.messages.length-2) {
+                // Remove <think>...</think>
+                const cleaned = msg.content.replace(/<think>[\s\S]*?<\/think>/, '').trim();
+                return (
+                  <div key={i}>
+                    <h5><FaceIcon />{msg.role.replace('user', 'You:').replace('system', 'AI:')}</h5>
+                    <ReactMarkdown>{cleaned}</ReactMarkdown>
+                  </div>
+                );
+              } else return <div key={i}></div>
+              })
+            )}
+          </Box>
+        </div>
+
+
+        {/* Input bar or Spinner */}
+
+        {this.state.isLoading ? <p><Spinner/></p> :
+
+          <Box onKeyDown={this.handleEnter}>
+            <p>
+              <input type="text" id="inputQuestion" name="inputQuestion" placeholder="Ask…"
+              style={{minWidth: '90vw', minHeight: '40px'}}
+              onChange={e=>this.setState({question: e.target.value})} />
+              <IconButton onClick={this.sendQuestion} id='btnSend' name='btnSend' aria-label='btnSend'>
+                <PaperPlaneIcon />
+              </IconButton>
+            </p>
+          </Box>
+
+        }
+
+
+      </Flex>
+    );
+  }
 }
-
-export default App
